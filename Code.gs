@@ -41,6 +41,7 @@ function handleRequest(e) {
     if      (action === 'ping')         result = { success: true, message: 'pong' };
     else if (action === 'getAll')       result = getAllRecords();
     else if (action === 'getWidgetMonth') result = getWidgetMonth(data.month);
+    else if (action === 'getWidgetOverview') result = getWidgetOverview(data.day);
     else if (action === 'add')          result = upsertRecord(data);            // 改為 upsert
     else if (action === 'update')       result = upsertRecord(data);            // 新增（編輯走這裡，原子）
     else if (action === 'addMany')      result = addMany(data.records);         // 新增（批次 upsert）
@@ -322,6 +323,46 @@ function getWidgetMonth(month) {
   }
   const settings = getSettings().settings || {};
   return { success: true, records: Array.from(records.values()), rates: settings.rates || {} };
+}
+
+function getWidgetOverview(day) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(day || ''))) {
+    return { success: false, message: 'Invalid date' };
+  }
+
+  const month = day.slice(0, 7);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const byId = new Map();
+  ss.getSheets().forEach(function(sheet) {
+    const sheetMonth = sheet.getName();
+    if (!isMonthSheet(sheetMonth) || sheetMonth > month || sheet.getLastRow() < 2) return;
+    const [header, ...rows] = sheet.getDataRange().getValues();
+    const columns = header.map(function(value) { return String(value).trim().toLowerCase(); });
+    rows.forEach(function(row) {
+      const [id, date, kind, trip, , amount, curr, , ts] = normalizeSheetRow(row, columns);
+      if (id && date.slice(0, 7) === sheetMonth && date <= day) {
+        const previous = byId.get(id);
+        if (!previous || ts >= previous.ts) byId.set(id, { date, kind, trip: trip.trim(), amount, curr, ts });
+      }
+    });
+  });
+
+  let latest = null;
+  byId.forEach(function(record) {
+    if (!record.trip || /^日常支出 · \d{4}年\d{1,2}月$/.test(record.trip)) return;
+    if (!latest || record.date > latest.date || (record.date === latest.date && record.ts > latest.ts)) {
+      latest = record;
+    }
+  });
+  const records = [];
+  const latestTripIncome = [];
+  byId.forEach(function(record) {
+    const { date, kind, amount, curr } = record;
+    if (date.slice(0, 7) === month) records.push({ date, kind, amount, curr });
+    if (latest && record.trip === latest.trip && kind === 'income') latestTripIncome.push({ amount, curr });
+  });
+  const settings = getSettings().settings || {};
+  return { success: true, records, latestTrip: latest ? latest.trip : '', latestTripIncome, rates: settings.rates || {} };
 }
 
 // ================================================
