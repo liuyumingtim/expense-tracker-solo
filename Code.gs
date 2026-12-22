@@ -40,6 +40,7 @@ function handleRequest(e) {
     let result;
     if      (action === 'ping')         result = { success: true, message: 'pong' };
     else if (action === 'getAll')       result = getAllRecords();
+    else if (action === 'getWidgetMonth') result = getWidgetMonth(data.month);
     else if (action === 'add')          result = upsertRecord(data);            // 改為 upsert
     else if (action === 'update')       result = upsertRecord(data);            // 新增（編輯走這裡，原子）
     else if (action === 'addMany')      result = addMany(data.records);         // 新增（批次 upsert）
@@ -302,6 +303,25 @@ function getAllRecords() {
   const allRecords = Object.keys(byId).map(function(k){ return byId[k]; });
   allRecords.sort(function(a, b){ return a.date.localeCompare(b.date); });
   return { success: true, records: allRecords };
+}
+
+function getWidgetMonth(month) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month || ''))) {
+    return { success: false, message: 'Invalid month' };
+  }
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(month);
+  const records = new Map();
+  if (sheet && sheet.getLastRow() > 1) {
+    const [header, ...rows] = sheet.getDataRange().getValues();
+    const columns = header.map(function(value) { return String(value).trim().toLowerCase(); });
+    rows.forEach(function(row) {
+      const [id, date, kind, , , amount, curr] = normalizeSheetRow(row, columns);
+      if (id && date.slice(0, 7) === month) records.set(id, { date, kind, amount, curr });
+    });
+  }
+  const settings = getSettings().settings || {};
+  return { success: true, records: Array.from(records.values()), rates: settings.rates || {} };
 }
 
 // ================================================
