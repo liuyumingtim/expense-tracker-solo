@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>安裝記帳小工具</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif; }
+    body { margin: 0; background: light-dark(#f3f7f5, #14241e); color: light-dark(#172821, #eff7f1); }
+    main { max-width: 32rem; margin-inline: auto; padding: 28px 20px; }
+    h1 { margin: 0 0 20px; font-size: 1.5rem; line-height: 1.3; }
+    button { min-height: 48px; width: 100%; padding: 10px 16px; border: 0; border-radius: 8px; background: #126650; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #status { min-height: 1.6em; margin-block: 8px 16px; }
+    ol { margin: 16px 0; padding-left: 1.4em; }
+    li + li { margin-top: 10px; }
+    textarea { box-sizing: border-box; width: 100%; font: inherit; }
+    a { color: light-dark(#126650, #80d7b4); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>安裝記帳小工具</h1>
+    <button id="copy" type="button" disabled>複製 Widget 腳本</button>
+    <p id="status" role="status">正在載入腳本…</p>
+    <textarea id="script" aria-label="Widget 腳本" rows="5" readonly hidden></textarea>
+    <ol>
+      <li>開啟 Scriptable，按右上角 <strong>＋</strong>，把腳本貼進空白編輯區。把名稱改成「錢錢有進有出 Widget」。</li>
+      <li>按右下角 <strong>▶</strong>。第一次執行時，貼上原記帳 App「設定 → 重新設定 API 網址」中以 <code>/exec</code> 結尾的網址。</li>
+      <li>看到金額預覽後，回 iPhone 主畫面加入 <strong>Scriptable 中型小工具</strong>，在「編輯小工具」選剛建立的腳本。</li>
+    </ol>
+    <a href="../">開啟原記帳 App</a>
+  </main>
+  <script>
+    const button = document.getElementById('copy');
+    const status = document.getElementById('status');
+    const scriptField = document.getElementById('script');
+
+    async function loadScript() {
+      try {
+        const response = await fetch('expense-widget.scriptable', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Script download failed');
+        const file = await response.json();
+        if (typeof file.script !== 'string' || !file.script.trim()) throw new Error('Missing script');
+        scriptField.value = file.script;
+        status.textContent = '';
+        button.disabled = false;
+      } catch (_) {
+        status.textContent = '腳本載入失敗，請重新整理這一頁。';
+      }
+    }
+
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(scriptField.value);
+        scriptField.hidden = true;
+        status.textContent = '已複製，現在開啟 Scriptable 貼上。';
+      } catch (_) {
+        scriptField.hidden = false;
+        scriptField.focus();
+        scriptField.select();
+        status.textContent = '請在下方文字框長按，選「全選」→「複製」。';
+      }
+    });
+
+    loadScript();
+  </script>
+</body>
+</html>
